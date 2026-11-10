@@ -121,50 +121,40 @@ jobs:
         env:
           TARGET_IP: ${{ needs.build-and-publish.outputs.target_ip }}
           ENVIRONMENT: ${{ inputs.environment }}
+          SERVICE_NAME: ${{ inputs.service_name }}
+          IMAGE: ${{ inputs.image_route }}
         run: |
-          if [ -z "${{ inputs.service_name }}" ]; then
-            echo "inputs.service_name not provided — skipping deploy job."
+          if [ -z "$SERVICE_NAME" ] || [ -z "$IMAGE" ]; then
+            echo "service_name / image_route not provided — skipping deploy job."
             exit 0
           fi
 
+          # Job outputs that contain secrets are dropped by GitHub: fall back to the secret.
           if [ -z "$TARGET_IP" ]; then
-            if [ "${ENVIRONMENT}" = "production" ]; then
+            if [ "$ENVIRONMENT" = "production" ]; then
               TARGET_IP="${{ secrets.IP_PROD }}"
             else
               TARGET_IP="${{ secrets.IP_DEV }}"
             fi
           fi
 
-          IP_ADDRESS="$TARGET_IP"
-
-          echo "Waiting for the VM to enable the port 22..."
-          for i in {1..30}; do
-            if nc -z $IP_ADDRESS 22; then
-              echo "SSH available"
-              break
-            fi
-            echo "Retry SSH attempt $i"
+          echo "Waiting for the VM to open port 22..."
+          for i in $(seq 1 60); do
+            nc -z -w 3 "$TARGET_IP" 22 && break
+            [ "$i" -eq 60 ] && { echo "SSH never came up" >&2; exit 1; }
             sleep 5
           done
 
-          echo "connecting by SSH"
-
-          SERVICE_NAME="${{ inputs.service_name }}"
-          # choose compose file locally so the remote command is simple
-          COMPOSE_FILE="docker-compose.dev.yml"
-          if [ "${ENVIRONMENT}" = "production" ]; then
-            COMPOSE_FILE="docker-compose.prod.yml"
-          fi
-
-          
-          ssh -o StrictHostKeyChecking=no ${{ secrets.USER }}@$IP_ADDRESS <<EOF
-            set -e
-            echo "Entering infra directory"
-            cd snippet-searcher-infra || exit 1
-            echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            if [ -n "${{ inputs.image_route }}" ]; then
-              docker pull ${{ inputs.image_route }}
-            fi
-            docker compose -f ${COMPOSE_FILE} up -d ${SERVICE_NAME}
+          # The stack runs on Docker Swarm (see snippet-searcher-infra): the stack
+          # itself is deployed from that repo; here only this service's image is
+          # rolled. --with-registry-auth hands the registry login to the swarm.
+          ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@$TARGET_IP" bash -s <<EOF
+            set -euo pipefail
+            for i in \$(seq 1 30); do
+              docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null | grep -q active && break
+              sleep 5
+            done
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker service update --with-registry-auth --force --image "$IMAGE" "snippet_$SERVICE_NAME"
+            docker service ps --no-trunc "snippet_$SERVICE_NAME" | head -5
           EOF
-

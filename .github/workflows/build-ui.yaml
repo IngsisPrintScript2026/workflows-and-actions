@@ -118,20 +118,21 @@ jobs:
           ssh-private-key: ${{ secrets.PRIVATE_KEY_DEV }}
 
       - name: Deploy UI
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          SERVICE_NAME: ${{ inputs.service_name }}
+          IMAGE: ${{ inputs.image_route }}
         run: |
-          if [ "${{ inputs.environment }}" = "production" ]; then
+          if [ "$ENVIRONMENT" = "production" ]; then
             TARGET_IP="${{ secrets.IP_PROD }}"
-            COMPOSE_FILE="docker-compose.prod.yml"
           else
             TARGET_IP="${{ secrets.IP_DEV }}"
-            COMPOSE_FILE="docker-compose.dev.yml"
           fi
 
-          ssh -o StrictHostKeyChecking=no \
-            ${{ secrets.SSH_USER }}@$TARGET_IP <<EOF
-              set -e
-              cd snippet-searcher-infra
-              echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ secrets.GHCR_USER }} --password-stdin
-              docker pull ${{ inputs.image_route }}
-              docker compose -f ${COMPOSE_FILE} up -d ${{ inputs.service_name }}
+          # Docker Swarm: roll only this service's image (see snippet-searcher-infra).
+          ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@$TARGET_IP" bash -s <<EOF
+            set -euo pipefail
+            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USER }}" --password-stdin
+            docker service update --with-registry-auth --force --image "$IMAGE" "snippet_$SERVICE_NAME"
+            docker service ps --no-trunc "snippet_$SERVICE_NAME" | head -5
           EOF
