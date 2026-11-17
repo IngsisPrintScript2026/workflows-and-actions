@@ -24,9 +24,9 @@ on:
       SSH_USER:
         required: true
       GHCR_USER:
-        required: true
+        required: false
       GHCR_TOKEN:
-        required: true
+        required: false
 
       # Auth0 (comunes)
       VITE_AUTH0_DOMAIN:
@@ -54,9 +54,9 @@ on:
       VITE_API_USER_BASE_URL_PROD:
         required: true
       VITE_API_PREFIX:
-        required: true
+        required: false
       VITE_API_PREFIX_PROD:
-        required: true
+        required: false
 
 jobs:
   build-and-push:
@@ -70,8 +70,8 @@ jobs:
 
       - name: Login to GHCR
         run: |
-          echo "${{ secrets.GHCR_TOKEN }}" | \
-            docker login ghcr.io -u ${{ secrets.GHCR_USER }} --password-stdin
+          echo "${{ secrets.GITHUB_TOKEN }}" | \
+            docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Build UI Docker image
         run: |
@@ -132,7 +132,7 @@ jobs:
           # Docker Swarm: roll only this service's image (see snippet-searcher-infra).
           ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@$TARGET_IP" bash -s <<EOF
             set -euo pipefail
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u "${{ secrets.GHCR_USER }}" --password-stdin
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             docker service update --with-registry-auth --force --image "$IMAGE" "snippet_$SERVICE_NAME"
             docker service ps --no-trunc "snippet_$SERVICE_NAME" | head -5
           EOF
