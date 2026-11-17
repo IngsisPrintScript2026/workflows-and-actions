@@ -27,6 +27,18 @@ on:
         required: false
       GHCR_TOKEN:
         required: false
+      AZURE_CLIENT_ID:
+        required: false
+      AZURE_TENANT_ID:
+        required: false
+      AZURE_SUBSCRIPTION_ID:
+        required: false
+      AZURE_RESOURCE_GROUP:
+        required: false
+      AZURE_VM_NAME_PROD:
+        required: false
+      AZURE_VM_NAME_DEV:
+        required: false
 
       # Auth0 (comunes)
       VITE_AUTH0_DOMAIN:
@@ -64,9 +76,26 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+    env:
+      HAS_AZURE_CREDS: ${{ secrets.AZURE_CLIENT_ID != '' }}
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Azure Login (OIDC)
+        if: ${{ env.HAS_AZURE_CREDS == 'true' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Encender la Máquina Virtual
+        if: ${{ env.HAS_AZURE_CREDS == 'true' }}
+        run: |
+          if [ "${{ inputs.environment }}" = "production" ]; then VM="${{ secrets.AZURE_VM_NAME_PROD }}"; else VM="${{ secrets.AZURE_VM_NAME_DEV }}"; fi
+          az vm start --resource-group "${{ secrets.AZURE_RESOURCE_GROUP }}" --name "$VM" --no-wait
 
       - name: Login to GHCR
         run: |
@@ -128,6 +157,13 @@ jobs:
           else
             TARGET_IP="${{ secrets.IP_DEV }}"
           fi
+
+          echo "Waiting for the VM to open port 22..."
+          for i in $(seq 1 60); do
+            nc -z -w 3 "$TARGET_IP" 22 && break
+            [ "$i" -eq 60 ] && { echo "SSH never came up" >&2; exit 1; }
+            sleep 5
+          done
 
           # Docker Swarm: roll only this service's image (see snippet-searcher-infra).
           ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@$TARGET_IP" bash -s <<EOF

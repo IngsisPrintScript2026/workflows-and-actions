@@ -24,8 +24,9 @@ jobs:
   build-and-publish:
     runs-on: ubuntu-latest
     env:
-      # Sin service principal (la facultad bloquea crearlo) se saltea prender la VM.
-      HAS_AZURE_CREDS: ${{ secrets.AZURE_CREDENTIALS_PROD != '' }}
+      # OIDC contra la managed identity snippet-searcher-cd (sin contraseñas).
+      # Sin AZURE_CLIENT_ID se saltea prender la VM.
+      HAS_AZURE_CREDS: ${{ secrets.AZURE_CLIENT_ID != '' }}
     outputs:
       azure_rg: ${{ steps.set-deploy-vars.outputs.azure_rg }}
       azure_vm: ${{ steps.set-deploy-vars.outputs.azure_vm }}
@@ -79,9 +80,11 @@ jobs:
 
       - name: Azure Login (production / development)
         if: ${{ env.HAS_AZURE_CREDS == 'true' }}
-        uses: azure/login@v1
+        uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS_PROD }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           
       - name: Set deploy variables (prod/dev)
         id: set-deploy-vars
@@ -99,7 +102,7 @@ jobs:
       - name: Encender la Máquina Virtual
         if: ${{ env.HAS_AZURE_CREDS == 'true' }}
         run: |
-          az vm start --resource-group "${{ steps.set-deploy-vars.outputs.azure_rg }}" --name "${{ steps.set-deploy-vars.outputs.azure_vm }}" || true
+          az vm start --resource-group "${{ steps.set-deploy-vars.outputs.azure_rg }}" --name "${{ steps.set-deploy-vars.outputs.azure_vm }}"
 
   deployment:
     name: Deploy to VM
