@@ -159,7 +159,7 @@ jobs:
           ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@$TARGET_IP" bash -s <<EOF
             set -euo pipefail
             for i in \$(seq 1 30); do
-              docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null | grep -q active && break
+              docker info --format '{{.Swarm.LocalNodeState}}' 2>/dev/null | grep -qx active && break
               sleep 5
             done
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
