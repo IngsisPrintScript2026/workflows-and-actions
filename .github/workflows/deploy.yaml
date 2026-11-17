@@ -23,6 +23,9 @@ on:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
+    env:
+      # Sin service principal (la facultad bloquea crearlo) se saltea prender la VM.
+      HAS_AZURE_CREDS: ${{ secrets.AZURE_CREDENTIALS_PROD != '' }}
     outputs:
       azure_rg: ${{ steps.set-deploy-vars.outputs.azure_rg }}
       azure_vm: ${{ steps.set-deploy-vars.outputs.azure_vm }}
@@ -75,6 +78,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Azure Login (production / development)
+        if: ${{ env.HAS_AZURE_CREDS == 'true' }}
         uses: azure/login@v1
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS_PROD }}
@@ -93,6 +97,7 @@ jobs:
           fi
 
       - name: Encender la Máquina Virtual
+        if: ${{ env.HAS_AZURE_CREDS == 'true' }}
         run: |
           az vm start --resource-group "${{ steps.set-deploy-vars.outputs.azure_rg }}" --name "${{ steps.set-deploy-vars.outputs.azure_vm }}" || true
 
