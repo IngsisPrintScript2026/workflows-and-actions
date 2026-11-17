@@ -80,6 +80,7 @@ jobs:
 
       - name: Azure Login (production / development)
         if: ${{ env.HAS_AZURE_CREDS == 'true' }}
+        continue-on-error: true
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -101,6 +102,7 @@ jobs:
 
       - name: Encender la Máquina Virtual
         if: ${{ env.HAS_AZURE_CREDS == 'true' }}
+        continue-on-error: true
         run: |
           az vm start --resource-group "${{ steps.set-deploy-vars.outputs.azure_rg }}" --name "${{ steps.set-deploy-vars.outputs.azure_vm }}"
 
