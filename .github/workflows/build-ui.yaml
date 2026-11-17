@@ -172,5 +172,5 @@ jobs:
             set -euo pipefail
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             docker service update --with-registry-auth --force --image "$IMAGE" "snippet_$SERVICE_NAME"
-            docker service ps --no-trunc "snippet_$SERVICE_NAME" | head -5
+            docker service ps --no-trunc "snippet_$SERVICE_NAME" | head -5 || true
           EOF
