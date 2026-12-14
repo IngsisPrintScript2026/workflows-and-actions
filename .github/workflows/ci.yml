@@ -1,33 +1,53 @@
 name: Reusable CI Workflow
+# Mismos pasos que el CI de PrintScript (PrintScript/.github/workflows/ci.yml).
+# Lo llaman los microservicios desde ci-both.yml (pull requests) y desde
+# cd-dev.yml / cd-prod.yml, antes del deploy.
 on:
   workflow_call: {}
 
 jobs:
   build-test:
+    name: Lint, Format, Build & Coverage (> 80%)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # PrintScript se baja de GitHub Packages.
       - name: Configure Gradle credentials
         run: |
           mkdir -p ~/.gradle
           echo "gpr.user=${{ github.actor }}" >> ~/.gradle/gradle.properties
           echo "gpr.key=${{ secrets.GITHUB_TOKEN }}" >> ~/.gradle/gradle.properties
 
-      - name: Apply formatting with Spotless
-        run: ./gradlew spotlessApply
+      - name: Check Code Formatting (Spotless)
+        run: ./gradlew spotlessCheck
 
-      - name: Build, lint & test
-        run: ./gradlew clean build
+      - name: Run Linters & Static Code Analysis (Checkstyle, PMD, SpotBugs)
+        run: ./gradlew checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest
 
-      - name: Verify code coverage
+      - name: Build Project
+        run: ./gradlew assemble
+
+      - name: Run Tests & JaCoCo Coverage Report
+        run: ./gradlew test jacocoTestReport
+
+      - name: Verify Code Coverage (> 80%)
         run: ./gradlew jacocoTestCoverageVerification
+
+      - name: Upload Test & Quality Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: '**/build/reports/'
