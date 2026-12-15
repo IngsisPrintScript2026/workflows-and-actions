@@ -1,4 +1,3 @@
-// jacoco.gradle
 apply plugin: 'jacoco'
 
 jacoco {

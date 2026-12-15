@@ -24,8 +24,6 @@ jobs:
   build-and-publish:
     runs-on: ubuntu-latest
     env:
-      # OIDC contra la managed identity snippet-searcher-cd (sin contraseñas).
-      # Sin AZURE_CLIENT_ID se saltea prender la VM.
       HAS_AZURE_CREDS: ${{ secrets.AZURE_CLIENT_ID != '' }}
     outputs:
       azure_rg: ${{ steps.set-deploy-vars.outputs.azure_rg }}
@@ -139,7 +137,6 @@ jobs:
             exit 0
           fi
 
-          # Job outputs that contain secrets are dropped by GitHub: fall back to the secret.
           if [ -z "$TARGET_IP" ]; then
             if [ "$ENVIRONMENT" = "production" ]; then
               TARGET_IP="${{ secrets.IP_PROD }}"
@@ -155,9 +152,6 @@ jobs:
             sleep 5
           done
 
-          # The stack runs on Docker Swarm (see snippet-searcher-infra): the stack
-          # itself is deployed from that repo; here only this service's image is
-          # rolled. --with-registry-auth hands the registry login to the swarm.
           ssh -o StrictHostKeyChecking=no "${{ secrets.SSH_USER }}@$TARGET_IP" bash -s <<EOF
             set -euo pipefail
             for i in \$(seq 1 30); do
